@@ -1,0 +1,213 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil do usuário autenticado na plataforma Mega-Sena Inteligência 360.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["client", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "DrawChunk": {
+      "title": "DrawChunk",
+      "description": "Bloco compacto de até 500 concursos validados da Mega-Sena isolado por usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "integer"
+        },
+        "minConcurso": {
+          "type": "integer"
+        },
+        "maxConcurso": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "draws": {
+          "type": "array",
+          "description": "Lista nativa de mapas representando concursos validados."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "chunkIndex", "minConcurso", "maxConcurso", "count", "draws", "updatedAt"]
+    },
+    "FavoriteGame": {
+      "title": "FavoriteGame",
+      "description": "Jogo salvo nos favoritos do usuário (6 a 20 dezenas).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "dezenas": {
+          "type": "array"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["ESTATISTICO", "INEDITAS", "PERSONALIZADO", "MANUAL"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "label", "dezenas", "mode", "notes", "createdAt"]
+    },
+    "ImportLog": {
+      "title": "ImportLog",
+      "description": "Registro de histórico de importações, validações e erros por usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "totalProcessed": {
+          "type": "integer"
+        },
+        "addedCount": {
+          "type": "integer"
+        },
+        "duplicateCount": {
+          "type": "integer"
+        },
+        "invalidCount": {
+          "type": "integer"
+        },
+        "divergentCount": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "source", "totalProcessed", "addedCount", "duplicateCount", "invalidCount", "divergentCount", "message", "createdAt"]
+    },
+    "AuditState": {
+      "title": "AuditState",
+      "description": "Estado da última auditoria de integridade do banco de dados do usuário.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "totalDraws": {
+          "type": "integer"
+        },
+        "validDraws": {
+          "type": "integer"
+        },
+        "errorCount": {
+          "type": "integer"
+        },
+        "duplicateCount": {
+          "type": "integer"
+        },
+        "divergentCount": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["INTEGRO", "ALERTA", "ERRO"]
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "totalDraws", "validDraws", "errorCount", "duplicateCount", "divergentCount", "status", "summary", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfil privado do usuário."
+    },
+    "/users/{userId}/drawChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/DrawChunk" },
+      "description": "Blocos de concursos da Mega-Sena pertencentes ao usuário."
+    },
+    "/users/{userId}/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/FavoriteGame" },
+      "description": "Jogos favoritos salvos pelo usuário."
+    },
+    "/users/{userId}/importLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ImportLog" },
+      "description": "Histórico de importações e registro de erros do usuário."
+    },
+    "/users/{userId}/auditState/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditState" },
+      "description": "Relatório mais recente de verificação e integridade do banco."
+    }
+  }
+}

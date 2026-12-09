@@ -1,0 +1,6 @@
+{
+  "name": "MEGA SENA INTELIGÊNCIA 360",
+  "description": "Sistema profissional de análise estatística, auditoria de integridade, identificador de combinações inéditas, gerador inteligente e conferidor oficial da Mega-Sena.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

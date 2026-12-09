@@ -1,0 +1,212 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'omegasorteloterias@gmail.com'
+      );
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role is string && (data.role == 'client' || (data.role == 'admin' && isAdmin()))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDrawChunk(data, userId) {
+      return data.keys().hasAll(['ownerId', 'chunkIndex', 'minConcurso', 'maxConcurso', 'count', 'draws', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'chunkIndex', 'minConcurso', 'maxConcurso', 'count', 'draws', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 1000
+        && data.minConcurso is int && data.minConcurso >= 0
+        && data.maxConcurso is int && data.maxConcurso >= data.minConcurso
+        && data.count is int && data.count >= 0 && data.count <= 500
+        && data.draws is list && data.draws.size() <= 500 && data.draws.size() == data.count
+        && (data.draws.size() == 0 || (
+          data.draws[0] is map
+          && data.draws[0].concurso is int
+          && data.draws[0].dezenas is list
+          && data.draws[0].dezenas.size() == 6
+        ))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavoriteGame(data, userId) {
+      return data.keys().hasAll(['ownerId', 'label', 'dezenas', 'mode', 'notes', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'label', 'dezenas', 'mode', 'notes', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.dezenas is list && data.dezenas.size() >= 6 && data.dezenas.size() <= 20
+        && data.dezenas[0] is int
+        && data.mode is string && data.mode in ['ESTATISTICO', 'INEDITAS', 'PERSONALIZADO', 'MANUAL']
+        && data.notes is string && data.notes.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidImportLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'source', 'totalProcessed', 'addedCount', 'duplicateCount', 'invalidCount', 'divergentCount', 'message', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'source', 'totalProcessed', 'addedCount', 'duplicateCount', 'invalidCount', 'divergentCount', 'message', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 120
+        && data.totalProcessed is int && data.totalProcessed >= 0
+        && data.addedCount is int && data.addedCount >= 0
+        && data.duplicateCount is int && data.duplicateCount >= 0
+        && data.invalidCount is int && data.invalidCount >= 0
+        && data.divergentCount is int && data.divergentCount >= 0
+        && data.message is string && data.message.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditState(data, userId) {
+      return data.keys().hasAll(['ownerId', 'totalDraws', 'validDraws', 'errorCount', 'duplicateCount', 'divergentCount', 'status', 'summary', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'totalDraws', 'validDraws', 'errorCount', 'duplicateCount', 'divergentCount', 'status', 'summary', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.totalDraws is int && data.totalDraws >= 0
+        && data.validDraws is int && data.validDraws >= 0
+        && data.errorCount is int && data.errorCount >= 0
+        && data.duplicateCount is int && data.duplicateCount >= 0
+        && data.divergentCount is int && data.divergentCount >= 0
+        && data.status is string && data.status in ['INTEGRO', 'ALERTA', 'ERRO']
+        && data.summary is string && data.summary.size() <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    // Admin registry (read-only from client)
+    match /admins/{adminId} {
+      allow get: if isVerified() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    // User Profiles (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (
+          incoming().role == existing().role
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+        ));
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Draw Chunks
+      match /drawChunks/{chunkId} {
+        allow get: if isValidId(userId) && isValidId(chunkId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(userId) && isValidId(chunkId)
+          && isOwner(userId)
+          && isValidDrawChunk(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId) && isValidId(chunkId)
+          && (isOwner(userId) || isAdmin())
+          && isValidDrawChunk(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['chunkIndex', 'minConcurso', 'maxConcurso', 'count', 'draws', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(chunkId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Favorite Games
+      match /favorites/{favId} {
+        allow get: if isValidId(userId) && isValidId(favId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(userId) && isValidId(favId)
+          && isOwner(userId)
+          && isValidFavoriteGame(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId) && isValidId(favId)
+          && (isOwner(userId) || isAdmin())
+          && isValidFavoriteGame(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'notes']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(favId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Import Logs
+      match /importLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(userId) && isValidId(logId)
+          && isOwner(userId)
+          && isValidImportLog(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(logId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Audit State
+      match /auditState/{auditId} {
+        allow get: if isValidId(userId) && isValidId(auditId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(userId) && isValidId(auditId)
+          && isOwner(userId)
+          && isValidAuditState(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId) && isValidId(auditId)
+          && (isOwner(userId) || isAdmin())
+          && isValidAuditState(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['totalDraws', 'validDraws', 'errorCount', 'duplicateCount', 'divergentCount', 'status', 'summary', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(auditId) && (isOwner(userId) || isAdmin());
+      }
+    }
+  }
+}
